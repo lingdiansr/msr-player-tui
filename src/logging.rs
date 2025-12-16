@@ -1,7 +1,7 @@
-use tracing_error::ErrorLayer;
-use tracing_subscriber::{EnvFilter, fmt, prelude::*};
-
 use crate::config;
+use tracing_error::ErrorLayer;
+use tracing_subscriber::fmt::time::ChronoLocal;
+use tracing_subscriber::{EnvFilter, fmt, prelude::*};
 
 lazy_static::lazy_static! {
     pub static ref LOG_ENV: String = format!("{}_LOG_LEVEL", config::PROJECT_NAME.clone());
@@ -20,12 +20,16 @@ pub fn init() -> color_eyre::Result<()> {
     let env_filter = env_filter
         .try_from_env()
         .or_else(|_| env_filter.with_env_var(LOG_ENV.clone()).from_env())?;
+
+    let timer = ChronoLocal::rfc_3339();
+
     let file_subscriber = fmt::layer()
         .with_file(true)
         .with_line_number(true)
         .with_writer(log_file)
         .with_target(false)
         .with_ansi(false)
+        .with_timer(timer)
         .with_filter(env_filter);
     tracing_subscriber::registry()
         .with(file_subscriber)

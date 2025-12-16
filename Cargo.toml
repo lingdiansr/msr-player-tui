@@ -11,7 +11,6 @@ repository = "https://github.com/lingdiansr/msr-player-tui"
 
 [dependencies]
 better-panic = "0.3.0"
-chrono = "0.4.42"
 clap = { version = "4.5.20", features = [
     "derive",
     "cargo",
@@ -41,7 +40,7 @@ tokio = { version = "1.40.0", features = ["full"] }
 tokio-util = "0.7.12"
 tracing = "0.1.40"
 tracing-error = "0.2.0"
-tracing-subscriber = { version = "0.3.18", features = ["chrono", "env-filter", "local-time", "serde"] }
+tracing-subscriber = { version = "0.3.18", features = ["chrono", "env-filter", "serde"] }
 
 [build-dependencies]
 anyhow = "1.0.90"

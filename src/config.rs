@@ -55,10 +55,7 @@ impl Config {
 
         let config_files = [
             ("config.json5", config::FileFormat::Json5),
-            ("config.json", config::FileFormat::Json),
-            ("config.yaml", config::FileFormat::Yaml),
             ("config.toml", config::FileFormat::Toml),
-            ("config.ini", config::FileFormat::Ini),
         ];
         let mut found_config = false;
         for (file, format) in &config_files {
@@ -118,7 +115,7 @@ pub fn get_config_dir() -> PathBuf {
 }
 
 fn project_directory() -> Option<ProjectDirs> {
-    ProjectDirs::from("com", "kdheepak", env!("CARGO_PKG_NAME"))
+    ProjectDirs::from("xyz", "lingdianshiren", env!("CARGO_PKG_NAME"))
 }
 
 #[derive(Clone, Debug, Default, Deref, DerefMut)]

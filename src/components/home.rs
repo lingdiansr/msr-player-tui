@@ -1,9 +1,7 @@
 use super::Component;
 use crate::{action::Action, config::Config};
-use color_eyre::owo_colors::OwoColorize;
-use crossterm::event::KeyCode;
 use easy_msr_api::MSRApiClient;
-use easy_msr_api::dto::{AllSongsData, AllSongsItem, SongResp};
+use easy_msr_api::dto::{AllSongsData, AllSongsItem};
 use ratatui::{
     prelude::*,
     style::palette::tailwind::{BLUE, GREEN, SLATE},
@@ -15,18 +13,21 @@ use rodio::{Decoder, OutputStream, OutputStreamBuilder, Sink};
 use std::io::BufReader;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 use tokio::fs;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
 use tokio::sync::mpsc::UnboundedSender;
-use tokio::task::id;
 use tracing::{error, info, warn};
+
+const CACHE_MAX_SIZE_MB: u64 = 500; // 缓存最大500MB
+const CACHE_MAX_AGE_DAYS: u32 = 7; // 缓存最长保存7天
 #[derive(Clone, Default)]
 struct PlaybackState {
-    stream: Arc<Mutex<Option<OutputStream>>>, // \u97f3\u9891\u8f93\u51fa\u6d41\uff08\u9700\u4fdd\u6301\u5b58\u6d3b\uff09
-    sink: Arc<Mutex<Option<Sink>>>,           // \u64ad\u653e\u63a7\u5236\u6838\u5fc3
-    current_song_id: Arc<Mutex<Option<String>>>, // \u5f53\u524d\u64ad\u653e\u7684\u6b4c\u66f2ID
-    is_playing: Arc<Mutex<bool>>,             // \u662f\u5426\u6b63\u5728\u64ad\u653e
+    stream: Arc<Mutex<Option<OutputStream>>>,    // 音频输出流
+    sink: Arc<Mutex<Option<Sink>>>,              // 播放槽
+    current_song_id: Arc<Mutex<Option<String>>>, // 当前播放歌曲id
+    is_playing: Arc<Mutex<bool>>,                // 是否正在播放
 }
 
 #[derive(Default, Clone)]
@@ -37,7 +38,7 @@ pub struct Home {
     data_loaded: bool,
     selected_idx: Option<usize>,
     playback_state: PlaybackState,
-    cache_dir: PathBuf, // \u6b4c\u66f2\u7f13\u5b58\u76ee\u5f55
+    cache_dir: PathBuf, // 歌曲缓存目录
 }
 
 impl Home {
@@ -116,16 +117,29 @@ impl Home {
             .open(&cache_path)
             .await?;
 
-        while let Some(chunk) = response.chunk().await? {
-            file.write_all(&chunk).await?;
-            file.flush().await?;
+        let mut buffer = Vec::with_capacity(8 * 1024);
+        let mut downloaded_size = 0u64;
 
-            if let Ok(metadata) = fs::metadata(&cache_path).await {
-                if metadata.len() > 1024 * 100 {
-                    break;
-                }
+        while let Some(chunk) = response.chunk().await? {
+            let chunk_size = chunk.len() as u64;
+            buffer.extend_from_slice(&chunk);
+            downloaded_size += chunk_size;
+
+            // \u7f13\u51b2\u5199\u5165
+            if buffer.len() >= 8 * 1024 {
+                file.write_all(&buffer).await?;
+                buffer.clear();
             }
         }
+
+        // \u5199\u5165\u5269\u4f59\u6570\u636e
+        if !buffer.is_empty() {
+            file.write_all(&buffer).await?;
+        }
+
+        // \u786e\u4fdd\u6570\u636e\u5b8c\u5168\u843d\u76d8\u5e76\u5173\u95ed\u6587\u4ef6
+        file.flush().await?;
+        drop(file);
 
         info!("歌曲{}缓存完成或达到播放阈值", song_id);
         Ok(cache_path)
@@ -321,14 +335,23 @@ impl Component for Home {
             }
             Action::Play => {
                 if let Some(idx) = self.selected_idx {
-                    if let Some(song) = self.song_data.list.get(idx) {
-                        let home = self.clone();
-                        tokio::spawn(async move {
+                    let home = self.clone();
+                    tokio::spawn(async move {
+                        if let Some(song) = home.song_data.list.get(idx) {
                             if let Err(e) = home.play_song(song).await {
-                                error!("播放失败: {}", e);
+                                error!("播放失败{}", e);
                             }
-                        });
-                    }
+                        }
+                    });
+
+                    // if let Some(song) = self.song_data.list.get(idx) {
+                    //     let home = self.clone();
+                    //     tokio::spawn(async move {
+                    //         if let Err(e) = home.play_song(song).await {
+                    //             error!("播放失败: {}", e);
+                    //         }
+                    //     });
+                    // }
                 }
             }
 
@@ -435,8 +458,8 @@ impl Component for Home {
                 .is_playing
                 .try_lock()
                 .ok()
-                .copied()
-                .unwarp_or(false);
+                .map(|guard| *guard)
+                .unwrap_or(false);
 
             match (current_id, is_playing) {
                 (Some(current_id), is_playing) => {

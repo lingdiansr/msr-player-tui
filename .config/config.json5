@@ -4,7 +4,22 @@
       "<q>": "Quit", // Quit the application
       "<Ctrl-d>": "Quit", // Another way to quit
       "<Ctrl-c>": "Quit", // Yet another way to quit
-      "<Ctrl-z>": "Suspend" // Suspend the application
+      "<Ctrl-z>": "Suspend", // Suspend the application
+      "<down>": "SelectNext",       // \u4e0b\u65b9\u5411\u952e \u2192 \u9009\u4e2d\u4e0b\u4e00\u9996
+      "<up>": "SelectPrevious",     // \u4e0a\u65b9\u5411\u952e \u2192 \u9009\u4e2d\u4e0a\u4e00\u9996
+      "<j>": "SelectNext",          // j\u952e \u2192 \u9009\u4e2d\u4e0b\u4e00\u9996\uff08vim\u98ce\u683c\uff09
+      "<k>": "SelectPrevious",      // k\u952e \u2192 \u9009\u4e2d\u4e0a\u4e00\u9996\uff08vim\u98ce\u683c\uff09
+      "<g>": "SelectFirst",         // g\u952e \u2192 \u9009\u4e2d\u7b2c\u4e00\u9996
+      "<shift-G>": "SelectLast",    // Shift+G \u2192 \u9009\u4e2d\u6700\u540e\u4e00\u9996
+      "<home>": "SelectFirst",      // Home\u952e \u2192 \u9009\u4e2d\u7b2c\u4e00\u9996
+      "<end>": "SelectLast",        // End\u952e \u2192 \u9009\u4e2d\u6700\u540e\u4e00\u9996
+      "<left>": "SelectNone",       // \u5de6\u65b9\u5411\u952e \u2192 \u53d6\u6d88\u9009\u4e2d
+      "<h>": "SelectNone",           // h\u952e \u2192 \u53d6\u6d88\u9009\u4e2d\uff08vim\u98ce\u683c\uff09
+      "<enter>": "Play",          // \u56de\u8f66\u64ad\u653e\u9009\u4e2d\u6b4c\u66f2
+      "<space>": "TogglePlay",    // \u7a7a\u683c\u5207\u6362\u64ad\u653e/\u6682\u505c
+      "<p>": "Pause",             // P\u952e\u6682\u505c
+      "<s>": "Stop"               // S\u952e\u505c\u6b62
+
     },
   }
 }

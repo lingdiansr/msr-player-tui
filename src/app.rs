@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tracing::{debug, info};
 
+use crate::cli::Cli;
 use crate::{
     action::Action,
     components::{Component, fps::FpsCounter, home::Home},
@@ -31,12 +32,20 @@ pub enum Mode {
 }
 
 impl App {
-    pub fn new(tick_rate: f64, frame_rate: f64) -> color_eyre::Result<Self> {
+    pub fn new(args: Cli) -> color_eyre::Result<Self> {
         let (action_tx, action_rx) = mpsc::unbounded_channel();
+        let frame_rate = args.frame_rate;
+        let tick_rate = args.tick_rate;
+        let mut components: Vec<Box<dyn Component>> = Vec::new();
+        components.push(Box::new(Home::new()));
+        if args.show_fps {
+            components.push(Box::new(FpsCounter::new()))
+        }
+
         Ok(Self {
             tick_rate,
             frame_rate,
-            components: vec![Box::new(Home::new()), Box::new(FpsCounter::default())],
+            components,
             should_quit: false,
             should_suspend: false,
             config: Config::new()?,
@@ -49,7 +58,7 @@ impl App {
 
     pub async fn run(&mut self) -> color_eyre::Result<()> {
         let mut tui = Tui::new()?
-            // .mouse(true) // uncomment this line to enable mouse support
+            .mouse(true) // uncomment this line to enable mouse support
             .tick_rate(self.tick_rate)
             .frame_rate(self.frame_rate);
         tui.enter()?;

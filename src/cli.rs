@@ -12,6 +12,10 @@ pub struct Cli {
     /// Frame rate, i.e. number of frames per second
     #[arg(short, long, value_name = "FLOAT", default_value_t = 60.0)]
     pub frame_rate: f64,
+
+    /// 是否显示帧率和Tick速度
+    #[arg(short, long, default_value_t = false)]
+    pub show_fps: bool,
 }
 
 const VERSION_MESSAGE: &str = concat!(

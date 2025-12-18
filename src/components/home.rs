@@ -13,7 +13,6 @@ use rodio::{Decoder, OutputStream, OutputStreamBuilder, Sink};
 use std::io::BufReader;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
 use tokio::fs;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
@@ -74,6 +73,7 @@ impl Home {
             }
         }
     }
+
     async fn get_source_url(id: String) -> String {
         let msr_api_client = MSRApiClient::new();
         match msr_api_client.get_song(id.clone()).await {
@@ -97,12 +97,13 @@ impl Home {
     fn get_song_cache_path(&self, song_id: &str) -> PathBuf {
         self.cache_dir.join(format!("{}.cache", song_id))
     }
+
     async fn download_song(&self, song_id: &str, url: &str) -> color_eyre::Result<PathBuf> {
         let cache_path = self.get_song_cache_path(song_id);
 
         if let Ok(metadata) = fs::metadata(&cache_path).await {
             if metadata.len() > 1024 * 100 {
-                // 100KB\u4ee5\u4e0a
+                // 100KB即可播放
                 info!("歌曲{}缓存已存在，无需重新下载", song_id);
                 return Ok(cache_path);
             }
@@ -110,7 +111,7 @@ impl Home {
 
         info!("开始缓存歌曲{}到{:?}", song_id, cache_path);
         let mut response = reqwest::get(url).await?;
-        let mut file = tokio::fs::OpenOptions::new()
+        let mut file = fs::OpenOptions::new()
             .create(true)
             .write(true)
             .truncate(true)
@@ -118,26 +119,23 @@ impl Home {
             .await?;
 
         let mut buffer = Vec::with_capacity(8 * 1024);
-        let mut downloaded_size = 0u64;
+        // let mut downloaded_size = 0u64;
 
         while let Some(chunk) = response.chunk().await? {
-            let chunk_size = chunk.len() as u64;
+            // let chunk_size = chunk.len() as u64;
             buffer.extend_from_slice(&chunk);
-            downloaded_size += chunk_size;
+            // downloaded_size += chunk_size;
 
-            // \u7f13\u51b2\u5199\u5165
             if buffer.len() >= 8 * 1024 {
                 file.write_all(&buffer).await?;
                 buffer.clear();
             }
         }
 
-        // \u5199\u5165\u5269\u4f59\u6570\u636e
         if !buffer.is_empty() {
             file.write_all(&buffer).await?;
         }
 
-        // \u786e\u4fdd\u6570\u636e\u5b8c\u5168\u843d\u76d8\u5e76\u5173\u95ed\u6587\u4ef6
         file.flush().await?;
         drop(file);
 
@@ -149,7 +147,6 @@ impl Home {
         let mut stream_guard = playback.stream.lock().await;
         let mut sink_guard = playback.sink.lock().await;
 
-        // \u5982\u679c\u672a\u521d\u59cb\u5316\u64ad\u653e\u7ec4\u4ef6\uff0c\u521b\u5efa\u65b0\u7684
         if stream_guard.is_none() || sink_guard.is_none() {
             let stream = OutputStreamBuilder::open_default_stream()?;
             let sink = Sink::connect_new(stream.mixer());
@@ -163,10 +160,8 @@ impl Home {
         Ok(())
     }
     async fn play_song(&self, song: &AllSongsItem) -> color_eyre::Result<()> {
-        // 1. \u505c\u6b62\u5f53\u524d\u64ad\u653e\uff08\u5982\u679c\u6709\uff09
         self.stop_playback().await?;
 
-        // 2. \u83b7\u53d6\u64ad\u653e\u94fe\u63a5
         let song_id = &song.id;
         let url = Home::get_source_url(song_id.clone()).await;
         if url.is_empty() {
@@ -174,13 +169,10 @@ impl Home {
             return Err(color_eyre::eyre::eyre!("无播放链接"));
         }
 
-        // 3. \u4e0b\u8f7d\u7f13\u5b58
         let cache_path = self.download_song(song_id, &url).await?;
 
-        // 4. \u521d\u59cb\u5316\u64ad\u653e\u7ec4\u4ef6
         self.init_playback().await?;
 
-        // 5. \u52a0\u8f7d\u5e76\u64ad\u653e
         let cache_path_clone = cache_path.clone();
         let source = tokio::task::spawn_blocking(move || {
             let file = std::fs::File::open(&cache_path_clone).unwrap();
@@ -205,7 +197,6 @@ impl Home {
 
         Ok(())
     }
-    // \u65b0\u589e\uff1a\u6682\u505c\u64ad\u653e
     async fn pause_playback(&self) -> color_eyre::Result<()> {
         let mut sink_guard = self.playback_state.sink.lock().await;
         let mut is_playing_guard = self.playback_state.is_playing.lock().await;
@@ -220,8 +211,20 @@ impl Home {
 
         Ok(())
     }
+    async fn resumes_playback(&self) -> color_eyre::Result<()> {
+        let mut sink_guard = self.playback_state.sink.lock().await;
+        let mut is_payling_guard = self.playback_state.is_playing.lock().await;
 
-    // \u65b0\u589e\uff1a\u505c\u6b62\u64ad\u653e
+        if let Some(sink) = sink_guard.as_mut() {
+            if !*is_payling_guard {
+                sink.play();
+                *is_payling_guard = true;
+                info!("恢复播放");
+            }
+        }
+
+        Ok(())
+    }
     async fn stop_playback(&self) -> color_eyre::Result<()> {
         let mut sink_guard = self.playback_state.sink.lock().await;
         let mut current_id_guard = self.playback_state.current_song_id.lock().await;
@@ -229,7 +232,7 @@ impl Home {
 
         if let Some(sink) = sink_guard.as_mut() {
             sink.stop();
-            sink.clear(); // \u6e05\u7a7a\u64ad\u653e\u961f\u5217
+            sink.clear();
         }
 
         *current_id_guard = None;
@@ -239,19 +242,13 @@ impl Home {
         Ok(())
     }
 
-    // \u65b0\u589e\uff1a\u5207\u6362\u64ad\u653e/\u6682\u505c
     async fn toggle_playback(&self) -> color_eyre::Result<()> {
         let is_playing = *self.playback_state.is_playing.lock().await;
 
         if is_playing {
             self.pause_playback().await?;
         } else {
-            // \u5982\u679c\u5f53\u524d\u6709\u9009\u4e2d\u6b4c\u66f2\u4e14\u672a\u64ad\u653e\uff0c\u5f00\u59cb\u64ad\u653e
-            if let Some(idx) = self.selected_idx {
-                if let Some(song) = self.song_data.list.get(idx) {
-                    self.play_song(song).await?;
-                }
-            }
+            self.resumes_playback().await?;
         }
 
         Ok(())
@@ -294,10 +291,10 @@ impl Component for Home {
             Action::SongsDataLoaded(data) => {
                 self.song_data = data;
                 if !self.song_data.list.is_empty() {
-                    self.selected_idx = Some(0); // \u9ed8\u8ba4\u9009\u4e2d\u7b2c\u4e00\u9996
+                    self.selected_idx = Some(0); // 默认选中第一首
                 }
             }
-            // ===== \u5904\u7406\u5217\u8868\u4ea4\u4e92Action =====
+            // ===== 播放相关Action =====
             Action::SelectNext => {
                 let len = self.song_data.list.len();
                 if len == 0 {
@@ -343,15 +340,6 @@ impl Component for Home {
                             }
                         }
                     });
-
-                    // if let Some(song) = self.song_data.list.get(idx) {
-                    //     let home = self.clone();
-                    //     tokio::spawn(async move {
-                    //         if let Err(e) = home.play_song(song).await {
-                    //             error!("播放失败: {}", e);
-                    //         }
-                    //     });
-                    // }
                 }
             }
 
@@ -403,20 +391,18 @@ impl Component for Home {
             .iter()
             .enumerate()
             .map(|(idx, song)| {
-                // \u5947\u5076\u884c\u4ea4\u66ff\u80cc\u666f
+                // 奇偶行不同色
                 let bg_color = if idx % 2 == 0 {
                     NORMAL_ROW_BG
                 } else {
                     ALT_ROW_BG_COLOR
                 };
 
-                // \u6807\u8bb0\u5f53\u524d\u64ad\u653e\u7684\u6b4c\u66f2
                 let line = match self.playback_state.current_song_id.try_lock() {
                     Ok(guard) => {
-                        // \u89e3\u5f15\u7528MutexGuard\u83b7\u53d6\u5185\u90e8\u7684Option<String>
                         if let Some(current_id) = &*guard {
                             if current_id == &song.id {
-                                Line::styled(format!("▶️ {}", song.name), PLAYING_STYLE)
+                                Line::styled(format!("▶ {}", song.name), PLAYING_STYLE)
                             } else {
                                 Line::styled(song.name.clone(), TEXT_FG_COLOR)
                             }
@@ -427,14 +413,12 @@ impl Component for Home {
                     Err(_) => Line::styled(song.name.clone(), TEXT_FG_COLOR),
                 };
 
-                // \u4fee\u590d\uff1a\u4f7f\u7528\u6b63\u786e\u7684line\u53d8\u91cf\uff08\u4e4b\u524d\u91cd\u590d\u521b\u5efaLine\uff09
                 ListItem::new(line).bg(bg_color)
             })
             .collect();
-        // \u6784\u5efaList\u7ec4\u4ef6\uff08\u52a8\u6001\u521b\u5efaListState\uff0c\u907f\u514d\u5b58\u50a8\u5916\u90e8\u7c7b\u578b\uff09
         let mut list_state = ListState::default();
         if let Some(idx) = self.selected_idx {
-            list_state.select(Some(idx)); // \u57fa\u4e8eselected_idx\u8bbe\u7f6e\u9009\u4e2d\u72b6\u6001
+            list_state.select(Some(idx)); //
         }
 
         let song_list = List::new(song_items)
@@ -465,7 +449,7 @@ impl Component for Home {
                 (Some(current_id), is_playing) => {
                     if let Some(song) = self.song_data.list.iter().find(|s| s.id == current_id) {
                         let play_status = if is_playing { "正在播放" } else { "暂停" };
-                        let artists = song.artists.join(", "); // \u4f18\u5316\u663e\u793a\uff1a\u7528\u9017\u53f7\u8fde\u63a5\u6b4c\u624b\u540d\uff08\u66f4\u53cb\u597d\uff09
+                        let artists = song.artists.join(", ");
                         format!("{}\n{} - {}", play_status, song.name, artists)
                     } else {
                         "播放失败".to_string()

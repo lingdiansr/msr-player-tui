@@ -17,10 +17,8 @@ use tokio::fs;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
 use tokio::sync::mpsc::UnboundedSender;
-use tracing::{error, info, warn};
+use tracing::{error, info};
 
-const CACHE_MAX_SIZE_MB: u64 = 500; // 缓存最大500MB
-const CACHE_MAX_AGE_DAYS: u32 = 7; // 缓存最长保存7天
 #[derive(Clone, Default)]
 struct PlaybackState {
     stream: Arc<Mutex<Option<OutputStream>>>,    // 音频输出流
@@ -42,7 +40,7 @@ pub struct Home {
 
 impl Home {
     pub fn new() -> Self {
-        let cache_dir = crate::config::get_data_dir().join("song_cache");
+        let cache_dir = crate::config::get_cache_dir().join("song_cache");
         if !cache_dir.exists() {
             let _ = std::fs::create_dir_all(&cache_dir);
         }
@@ -213,12 +211,12 @@ impl Home {
     }
     async fn resumes_playback(&self) -> color_eyre::Result<()> {
         let mut sink_guard = self.playback_state.sink.lock().await;
-        let mut is_payling_guard = self.playback_state.is_playing.lock().await;
+        let mut is_playing_guard = self.playback_state.is_playing.lock().await;
 
         if let Some(sink) = sink_guard.as_mut() {
-            if !*is_payling_guard {
+            if !*is_playing_guard {
                 sink.play();
-                *is_payling_guard = true;
+                *is_playing_guard = true;
                 info!("恢复播放");
             }
         }
@@ -375,7 +373,6 @@ impl Component for Home {
         const ALT_ROW_BG_COLOR: Color = SLATE.c900;
         const SELECTED_STYLE: Style = Style::new().bg(SLATE.c800).add_modifier(Modifier::BOLD);
         const TEXT_FG_COLOR: Color = SLATE.c200;
-        const COMPLETED_TEXT_FG_COLOR: Color = GREEN.c500;
         const PLAYING_STYLE: Style = Style::new().fg(GREEN.c500).add_modifier(Modifier::BOLD);
 
         let block = Block::new()

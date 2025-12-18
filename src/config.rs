@@ -42,6 +42,10 @@ lazy_static! {
         env::var(format!("{}_CONFIG", PROJECT_NAME.clone()))
             .ok()
             .map(PathBuf::from);
+    pub static ref CACHE_FOLDER: Option<PathBuf> =
+        env::var(format!("{}_CACHE", PROJECT_NAME.clone()))
+            .ok()
+            .map(PathBuf::from);
 }
 
 impl Config {
@@ -113,7 +117,16 @@ pub fn get_config_dir() -> PathBuf {
     };
     directory
 }
-
+pub fn get_cache_dir() -> PathBuf {
+    let directory = if let Some(s) = CACHE_FOLDER.clone() {
+        s
+    } else if let Some(proj_dirs) = project_directory() {
+        proj_dirs.cache_dir().to_path_buf()
+    } else {
+        PathBuf::from(".").join(".cache")
+    };
+    directory
+}
 fn project_directory() -> Option<ProjectDirs> {
     ProjectDirs::from("xyz", "lingdianshiren", env!("CARGO_PKG_NAME"))
 }

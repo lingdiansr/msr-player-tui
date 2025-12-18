@@ -184,21 +184,6 @@ impl AudioPlayer {
         Ok(())
     }
 
-    // async fn resumes_playback(&self) -> color_eyre::Result<()> {
-    //     let mut sink_guard = self.playback_state.sink.lock().await;
-    //     let mut is_playing_guard = self.playback_state.is_playing.lock().await;
-    //
-    //     if let Some(sink) = sink_guard.as_mut() {
-    //         if !*is_playing_guard {
-    //             sink.play();
-    //             *is_playing_guard = true;
-    //             info!("恢复播放");
-    //         }
-    //     }
-    //
-    //     Ok(())
-    // }
-
     async fn stop_playback(&self) -> color_eyre::Result<()> {
         let mut sink_guard = self.playback_state.sink.lock().await;
         let mut current_id_guard = self.playback_state.current_song_id.lock().await;
@@ -231,11 +216,6 @@ impl AudioPlayer {
                 info!("继续播放");
             }
         }
-        // if is_playing {
-        //     self.pause_playback().await?;
-        // } else {
-        //     self.resumes_playback().await?;
-        // }
 
         Ok(())
     }
@@ -245,7 +225,6 @@ impl AudioPlayer {
     }
 
     pub async fn close(&self) -> color_eyre::Result<()> {
-        // self.playback_state.sink.drop()
         let mut guard = self.playback_state.sink.lock().await;
         *guard = None;
         let mut stream = self.playback_state.stream.lock().await;
@@ -262,19 +241,6 @@ impl Component for AudioPlayer {
 
     fn update(&mut self, action: Action) -> color_eyre::Result<Option<Action>> {
         match action {
-            // Action::Play => {
-            //     if let Some(idx) = self.selected_idx {
-            //         let home = self.clone();
-            //         let player = self.audio_player;
-            //         tokio::spawn(async move {
-            //             if let Some(song) = home.song_data.list.get(idx) {
-            //                 if let Err(e) = player.play {
-            //                     error!("播放失败{}", e);
-            //                 }
-            //             }
-            //         });
-            //     }
-            // }
             Action::Pause => {
                 let home = self.clone();
                 tokio::spawn(async move {

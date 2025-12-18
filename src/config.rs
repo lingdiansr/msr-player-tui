@@ -53,9 +53,11 @@ impl Config {
         let default_config: Config = json5::from_str(CONFIG).unwrap();
         let data_dir = get_data_dir();
         let config_dir = get_config_dir();
+        let cache_dir = get_cache_dir();
         let mut builder = config::Config::builder()
             .set_default("data_dir", data_dir.to_str().unwrap())?
-            .set_default("config_dir", config_dir.to_str().unwrap())?;
+            .set_default("config_dir", config_dir.to_str().unwrap())?
+            .set_default("cache_dir", cache_dir.to_str().unwrap())?;
 
         let config_files = [
             ("config.json5", config::FileFormat::Json5),
@@ -117,6 +119,7 @@ pub fn get_config_dir() -> PathBuf {
     };
     directory
 }
+
 pub fn get_cache_dir() -> PathBuf {
     let directory = if let Some(s) = CACHE_FOLDER.clone() {
         s
@@ -127,6 +130,7 @@ pub fn get_cache_dir() -> PathBuf {
     };
     directory
 }
+
 fn project_directory() -> Option<ProjectDirs> {
     ProjectDirs::from("xyz", "lingdianshiren", env!("CARGO_PKG_NAME"))
 }

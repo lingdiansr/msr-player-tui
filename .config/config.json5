@@ -19,7 +19,6 @@
       "<space>": "TogglePlay",
       "<p>": "Pause",
       "<s>": "Stop"
-
     },
   }
 }

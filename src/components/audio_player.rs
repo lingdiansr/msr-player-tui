@@ -361,7 +361,7 @@ impl Component for AudioPlayer {
                 tokio::spawn(async move {
                     let _ = player.close().await;
                 });
-                return Ok(Some(Action::Quit));
+                // return Ok(Some(Action::Quit));
             }
             _ => {}
         }

@@ -14,6 +14,7 @@ use ratatui::{
     text::Line,
     widgets::*,
 };
+use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc::UnboundedSender;
 use tracing::{error, info};
 
@@ -151,6 +152,7 @@ impl Component for SongList {
             }
             _ => {}
         }
+        // self.audio_player.update(action)?;
         Ok(None)
     }
 

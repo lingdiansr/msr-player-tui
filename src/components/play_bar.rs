@@ -5,7 +5,7 @@ use crate::components::song_list::SongList;
 use crate::config::Config;
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 use ratatui::Frame;
-use ratatui::layout::{Rect, Size};
+use ratatui::layout::Rect;
 use ratatui::{
     prelude::*,
     style::palette::tailwind::{BLUE, SLATE},
@@ -51,7 +51,10 @@ impl Component for PlayBar {
     fn handle_key_event(&mut self, key: KeyEvent) -> color_eyre::Result<Option<Action>> {
         match key.code {
             KeyCode::Enter => Ok(Some(Action::Play)),
-            KeyCode::Char(' ') => Ok(Some(Action::TogglePlay)),
+            KeyCode::Char(' ') => {
+                info!("play_bar");
+                Ok(Some(Action::TogglePlay))
+            }
             KeyCode::Char('p') => Ok(Some(Action::Pause)),
             KeyCode::Char('s') => Ok(Some(Action::Stop)),
             _ => Ok(None),
@@ -66,8 +69,8 @@ impl Component for PlayBar {
         match action {
             _ => {}
         }
-        self.audio_player.update(action.clone())?;
-        self.song_list.update(action)?;
+        // self.audio_player.update(action.clone())?;
+        // self.song_list.update(action)?;
         Ok(None)
     }
 
@@ -93,16 +96,15 @@ impl Component for PlayBar {
                 .ok()
                 .map(|guard| *guard)
                 .unwrap_or(false);
-
+            info!("{:?}", current_id);
+            info!("{:?}", self.song_list.get_song_data());
             match (current_id, is_playing) {
                 (Some(current_id), is_playing) => {
-                    if let Some(song) = self
-                        .song_list
-                        .get_song_data()
-                        .list
-                        .iter()
-                        .find(|s| s.id == current_id)
-                    {
+                    if let Some(song) = self.song_list.get_song_data().list.iter().find(|s| {
+                        info!("{}", s.id);
+                        info!("{}", current_id);
+                        s.id == current_id
+                    }) {
                         let play_status = if is_playing { "正在播放" } else { "暂停" };
                         let artists = song.artists.join(", ");
                         format!("{}\n{} - {}", play_status, song.name, artists)

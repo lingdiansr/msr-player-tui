@@ -1,13 +1,9 @@
 use super::Component;
 use crate::components::audio_player::AudioPlayer;
+use crate::components::play_bar::PlayBar;
 use crate::components::song_list::SongList;
 use crate::{action::Action, config::Config};
-use ratatui::{
-    prelude::*,
-    style::palette::tailwind::{BLUE, SLATE},
-    text::Line,
-    widgets::*,
-};
+use ratatui::prelude::*;
 use tokio::sync::mpsc::UnboundedSender;
 use tracing::error;
 
@@ -17,15 +13,18 @@ pub struct Home {
     config: Config,
     audio_player: AudioPlayer,
     song_list: SongList,
+    play_bar: PlayBar,
 }
 
 impl Home {
     pub fn new() -> Self {
         let audio_player = AudioPlayer::new();
         let song_list = SongList::new(audio_player.clone());
+        let play_bar = PlayBar::new(audio_player.clone(), song_list.clone());
         Self {
             audio_player,
             song_list,
+            play_bar,
             ..Self::default()
         }
     }
@@ -35,20 +34,23 @@ impl Component for Home {
     fn register_action_handler(&mut self, tx: UnboundedSender<Action>) -> color_eyre::Result<()> {
         self.command_tx = Some(tx.clone());
         self.audio_player.register_action_handler(tx.clone())?;
-        self.song_list.register_action_handler(tx)?;
+        self.song_list.register_action_handler(tx.clone())?;
+        self.play_bar.register_action_handler(tx)?;
         Ok(())
     }
 
     fn register_config_handler(&mut self, config: Config) -> color_eyre::Result<()> {
         self.config = config.clone();
         self.audio_player.register_config_handler(config.clone())?;
-        self.song_list.register_config_handler(config)?;
+        self.song_list.register_config_handler(config.clone())?;
+        self.play_bar.register_config_handler(config)?;
         Ok(())
     }
 
     fn init(&mut self, area: Size) -> color_eyre::Result<()> {
         self.audio_player.init(area)?;
         self.song_list.init(area)?;
+        self.play_bar.init(area)?;
         Ok(())
     }
 
@@ -83,7 +85,8 @@ impl Component for Home {
             _ => {}
         }
         self.audio_player.update(action.clone())?;
-        self.song_list.update(action)?;
+        self.song_list.update(action.clone())?;
+        self.play_bar.update(action)?;
         Ok(None)
     }
 
@@ -93,61 +96,7 @@ impl Component for Home {
 
         self.song_list.draw(frame, list_area)?;
 
-        const TODO_HEADER_STYLE: Style = Style::new().fg(SLATE.c100).bg(BLUE.c800);
-        const NORMAL_ROW_BG: Color = SLATE.c950;
-        const TEXT_FG_COLOR: Color = SLATE.c200;
-
-        let status_text = {
-            let current_id = self
-                .audio_player
-                .get_playback_state()
-                .current_song_id
-                .try_lock()
-                .ok()
-                .and_then(|guard| guard.clone());
-
-            let is_playing = self
-                .audio_player
-                .get_playback_state()
-                .is_playing
-                .try_lock()
-                .ok()
-                .map(|guard| *guard)
-                .unwrap_or(false);
-
-            match (current_id, is_playing) {
-                (Some(current_id), is_playing) => {
-                    if let Some(song) = self
-                        .song_list
-                        .get_song_data()
-                        .list
-                        .iter()
-                        .find(|s| s.id == current_id)
-                    {
-                        let play_status = if is_playing { "正在播放" } else { "暂停" };
-                        let artists = song.artists.join(", ");
-                        format!("{}\n{} - {}", play_status, song.name, artists)
-                    } else {
-                        "播放失败".to_string()
-                    }
-                }
-                (None, _) => "未播放".to_string(),
-            }
-        };
-
-        let status_block = Block::new()
-            .title(Line::raw("播放").centered())
-            .borders(Borders::ALL)
-            .border_style(TODO_HEADER_STYLE)
-            .bg(NORMAL_ROW_BG);
-        frame.render_widget(
-            Paragraph::new(status_text)
-                .block(status_block)
-                .fg(TEXT_FG_COLOR)
-                .centered()
-                .wrap(Wrap { trim: false }),
-            status_area,
-        );
+        self.play_bar.draw(frame, status_area)?;
 
         Ok(())
     }

@@ -163,7 +163,7 @@ impl Component for SongList {
         const PLAYING_STYLE: Style = Style::new().fg(GREEN.c500).add_modifier(Modifier::BOLD);
 
         let block = Block::new()
-            .title(Line::raw("Song List").centered())
+            .title(Line::raw("所有歌曲").centered())
             .borders(Borders::ALL)
             .border_set(symbols::border::EMPTY)
             .border_style(TODO_HEADER_STYLE)

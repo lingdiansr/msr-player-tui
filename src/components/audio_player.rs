@@ -101,11 +101,11 @@ impl AudioPlayer {
         let cache_path_clone = cache_path.clone();
         let url = url.to_string();
         let song_id = song_id.to_string();
-        let tx_clone = tx.clone();
+        // let tx_clone = tx.clone();
 
         // 启动后台下载任务
         tokio::spawn(async move {
-            let result = async {
+            let _ = async {
                 let mut response = reqwest::get(&url)
                     .await
                     .map_err(|e| format!("请求失败: {}", e))?;

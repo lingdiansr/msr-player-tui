@@ -11,6 +11,7 @@ mod audio_player;
 pub mod fps;
 pub mod home;
 pub mod play_bar;
+pub mod song_list;
 
 /// `Component` is a trait that represents a visual and interactive element of the user interface.
 ///

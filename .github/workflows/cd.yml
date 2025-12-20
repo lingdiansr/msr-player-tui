@@ -1,6 +1,7 @@
 name: CD # Continuous Deployment
 
 on:
+  workflow_dispatch:  # 手动触发
   push:
     tags:
       - '[v]?[0-9]+.[0-9]+.[0-9]+'

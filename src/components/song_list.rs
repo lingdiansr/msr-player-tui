@@ -15,8 +15,8 @@ use ratatui::{
     widgets::*,
 };
 use std::sync::Arc;
+use tokio::sync::Mutex;
 use tokio::sync::mpsc::UnboundedSender;
-use tokio::sync::{Mutex, MutexGuard, TryLockError};
 use tracing::{error, info};
 
 #[derive(Clone, Default)]

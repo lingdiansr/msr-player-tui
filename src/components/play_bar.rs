@@ -12,9 +12,9 @@ use ratatui::{
     widgets::*,
 };
 use std::sync::Arc;
+use tokio::sync::Mutex;
 use tokio::sync::mpsc::UnboundedSender;
-use tokio::sync::{Mutex, MutexGuard, TryLockError};
-use tracing::{debug, info};
+use tracing::debug;
 
 #[derive(Default, Clone)]
 pub struct PlayBar {
@@ -65,7 +65,7 @@ impl Component for PlayBar {
         }
     }
 
-    fn handle_mouse_event(&mut self, mouse: MouseEvent) -> color_eyre::Result<Option<Action>> {
+    fn handle_mouse_event(&mut self, _mouse: MouseEvent) -> color_eyre::Result<Option<Action>> {
         todo!()
     }
 

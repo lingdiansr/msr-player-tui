@@ -18,8 +18,9 @@ use tracing::{error, info};
 // 定义下载状态通知
 #[derive(Debug, Clone)]
 pub enum DownloadStatus {
-    ReadyToPlay,    // 已达到播放阈值
-    Completed,      // 下载完成
+    ReadyToPlay, // 已达到播放阈值
+    Completed,   // 下载完成
+    #[allow(dead_code)]
     Failed(String), // 下载失败
 }
 
@@ -234,8 +235,6 @@ impl AudioPlayer {
         })
         .await??;
 
-        let player = self.clone();
-
         let playback = self.playback_state.lock().await;
         let mut sink_guard = playback.sink.lock().await;
         // let mut song = playback.current_song.lock().await.unwrap_or_default();
@@ -267,22 +266,6 @@ impl AudioPlayer {
         //         }
         //     }
         // });
-        Ok(())
-    }
-
-    async fn pause_playback(&self) -> color_eyre::Result<()> {
-        let playback = self.playback_state.lock().await;
-        let mut sink_guard = playback.sink.lock().await;
-        let mut is_playing_guard = playback.is_playing.lock().await;
-
-        if let Some(sink) = sink_guard.as_mut() {
-            if *is_playing_guard {
-                sink.pause();
-                *is_playing_guard = false;
-                info!("暂停播放");
-            }
-        }
-
         Ok(())
     }
 

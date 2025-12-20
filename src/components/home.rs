@@ -23,6 +23,7 @@ pub struct PlaybackState {
 pub struct Home {
     command_tx: Option<UnboundedSender<Action>>,
     config: Config,
+    #[allow(dead_code)]
     playback_state: Arc<Mutex<PlaybackState>>,
     audio_player: AudioPlayer,
     song_list: SongList,

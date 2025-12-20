@@ -249,6 +249,12 @@ impl AudioPlayer {
             *is_playing_guard = true;
             info!("正在播放{} - {:?}", song.name, song.artists);
             // sink.sleep_until_end();
+
+            // let playback_clone = self.playback_state.clone();
+            // let song_clone = song.clone();
+            // sink.on_empty(move ||{
+            //
+            // })
         } else {
             return Err(color_eyre::eyre::eyre!("播放失败！"));
         }
@@ -337,6 +343,24 @@ impl Component for AudioPlayer {
 
     fn update(&mut self, action: Action) -> color_eyre::Result<Option<Action>> {
         match action {
+            Action::Tick => {
+                let player = self.clone();
+                tokio::spawn(async move {
+                    let playback_guard = player.playback_state.lock().await;
+                    let mut current_song_guard = playback_guard.current_song.lock().await;
+                    let mut is_playing_guard = playback_guard.is_playing.lock().await;
+                    let mut sink_guard = playback_guard.sink.lock().await;
+                    match sink_guard.as_mut() {
+                        None => {}
+                        Some(sink) => {
+                            if sink.empty() {
+                                *current_song_guard = None;
+                                *is_playing_guard = false;
+                            }
+                        }
+                    }
+                });
+            }
             Action::PlayAction(act) => match act {
                 PlayAction::Play(Some(song)) => {
                     let player = self.clone();

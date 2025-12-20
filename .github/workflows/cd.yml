@@ -34,7 +34,7 @@ jobs:
             target: x86_64-unknown-linux-gnu
             architecture: x86_64
             binary-postfix: ""
-            use-cross: true
+            use-cross: false
             binary-name: msr-player-tui
           - os: windows-latest
             os-name: windows

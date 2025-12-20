@@ -1,6 +1,6 @@
-use crate::action::Action;
+use crate::action::{Action, ListAction, PlayAction};
 use crate::components::Component;
-use crate::components::audio_player::AudioPlayer;
+use crate::components::home::PlaybackState;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
 use easy_msr_api::MSRApiClient;
 use easy_msr_api::dto::{AllSongsData, AllSongsItem};
@@ -14,7 +14,8 @@ use ratatui::{
     text::Line,
     widgets::*,
 };
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use tokio::sync::Mutex;
 use tokio::sync::mpsc::UnboundedSender;
 use tracing::{error, info};
 
@@ -24,13 +25,16 @@ pub struct SongList {
     song_data: AllSongsData,
     data_loaded: bool,
     selected_idx: Option<usize>,
-    audio_player: AudioPlayer,
+
+    playback_state: Arc<Mutex<PlaybackState>>,
+    // audio_player: AudioPlayer,
 }
 
 impl SongList {
-    pub fn new(audio_player: AudioPlayer) -> Self {
+    pub fn new(playback_state: Arc<Mutex<PlaybackState>>) -> Self {
         Self {
-            audio_player,
+            // audio_player,
+            playback_state,
             ..Self::default()
         }
     }
@@ -55,13 +59,10 @@ impl SongList {
         }
     }
 
-    pub fn get_selected_song(&self) -> Option<&AllSongsItem> {
+    pub fn get_selected_song(&self) -> Option<AllSongsItem> {
         self.selected_idx
             .and_then(|idx| self.song_data.list.get(idx))
-    }
-
-    pub fn get_song_data(&self) -> &AllSongsData {
-        &self.song_data
+            .cloned()
     }
 }
 
@@ -87,11 +88,20 @@ impl Component for SongList {
 
     fn handle_key_event(&mut self, key: KeyEvent) -> color_eyre::Result<Option<Action>> {
         match key.code {
-            KeyCode::Up | KeyCode::Char('k') => Ok(Some(Action::SelectPrevious)),
-            KeyCode::Down | KeyCode::Char('j') => Ok(Some(Action::SelectNext)),
-            KeyCode::Home | KeyCode::Char('g') => Ok(Some(Action::SelectFirst)),
+            KeyCode::Enter => Ok(Some(Action::PlayAction(PlayAction::Play(
+                self.get_selected_song(),
+            )))),
+            KeyCode::Up | KeyCode::Char('k') => {
+                Ok(Some(Action::ListAction(ListAction::SelectPrevious)))
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                Ok(Some(Action::ListAction(ListAction::SelectNext)))
+            }
+            KeyCode::Home | KeyCode::Char('g') => {
+                Ok(Some(Action::ListAction(ListAction::SelectFirst)))
+            }
             KeyCode::End | KeyCode::Char('G') if key.modifiers.contains(KeyModifiers::SHIFT) => {
-                Ok(Some(Action::SelectLast))
+                Ok(Some(Action::ListAction(ListAction::SelectLast)))
             }
             KeyCode::PageUp => {
                 todo!()
@@ -115,41 +125,43 @@ impl Component for SongList {
                     self.selected_idx = Some(0);
                 }
             }
-            Action::SelectNext => {
-                let len = self.song_data.list.len();
-                if len == 0 {
-                    return Ok(None);
+            Action::ListAction(act) => match act {
+                ListAction::SelectNext => {
+                    let len = self.song_data.list.len();
+                    if len == 0 {
+                        return Ok(None);
+                    }
+                    self.selected_idx = match self.selected_idx {
+                        None => Some(0),
+                        Some(i) => Some((i + 1) % len),
+                    };
                 }
-                self.selected_idx = match self.selected_idx {
-                    None => Some(0),
-                    Some(i) => Some((i + 1) % len),
-                };
-            }
-            Action::SelectPrevious => {
-                let len = self.song_data.list.len();
-                if len == 0 {
-                    return Ok(None);
+                ListAction::SelectPrevious => {
+                    let len = self.song_data.list.len();
+                    if len == 0 {
+                        return Ok(None);
+                    }
+                    self.selected_idx = match self.selected_idx {
+                        None => Some(len - 1),
+                        Some(0) => Some(len - 1),
+                        Some(i) => Some(i - 1),
+                    };
                 }
-                self.selected_idx = match self.selected_idx {
-                    None => Some(len - 1),
-                    Some(0) => Some(len - 1),
-                    Some(i) => Some(i - 1),
-                };
-            }
-            Action::SelectFirst => {
-                if !self.song_data.list.is_empty() {
-                    self.selected_idx = Some(0);
+                ListAction::SelectFirst => {
+                    if !self.song_data.list.is_empty() {
+                        self.selected_idx = Some(0);
+                    }
                 }
-            }
-            Action::SelectLast => {
-                let len = self.song_data.list.len();
-                if len > 0 {
-                    self.selected_idx = Some(len - 1);
+                ListAction::SelectLast => {
+                    let len = self.song_data.list.len();
+                    if len > 0 {
+                        self.selected_idx = Some(len - 1);
+                    }
                 }
-            }
-            Action::SelectNone => {
-                self.selected_idx = None;
-            }
+                ListAction::SelectNone => {
+                    self.selected_idx = None;
+                }
+            },
             _ => {}
         }
         // self.audio_player.update(action)?;
@@ -184,25 +196,45 @@ impl Component for SongList {
                     ALT_ROW_BG_COLOR
                 };
 
-                let line = match self
-                    .audio_player
-                    .get_playback_state()
-                    .current_song_id
-                    .try_lock()
-                {
-                    Ok(guard) => {
-                        if let Some(current_id) = &*guard {
-                            if current_id == &song.id {
+                let line = match self.playback_state.try_lock() {
+                    Ok(playback) => match playback.current_song.try_lock() {
+                        Ok(current_song) => {
+                            let is_playing_song = current_song
+                                .as_ref()
+                                .map(|playing_song| playing_song.id == song.id)
+                                .unwrap_or(false);
+
+                            if is_playing_song {
                                 Line::styled(format!("▶ {}", song.name), PLAYING_STYLE)
                             } else {
-                                Line::styled(song.name.clone(), TEXT_FG_COLOR)
+                                Line::styled(format!("{}", song.name), TEXT_FG_COLOR)
                             }
-                        } else {
-                            Line::styled(song.name.clone(), TEXT_FG_COLOR)
                         }
-                    }
+                        Err(_) => Line::styled(song.name.clone(), TEXT_FG_COLOR),
+                    },
                     Err(_) => Line::styled(song.name.clone(), TEXT_FG_COLOR),
                 };
+
+                // let line = match self
+                //     .audio_player
+                //     .get_playback_state()
+                //     .current_song_id
+                //     .try_lock()
+                // {
+                //     Ok(guard) => {
+                //         if let Some(current_id) = &*guard {
+                //             if current_id == &song.id {
+                //                 Line::styled(format!("▶ {}", song.name), PLAYING_STYLE)
+                //             } else {
+                //                 Line::styled(song.name.clone(), TEXT_FG_COLOR)
+                //             }
+                //         } else {
+                //             Line::styled(song.name.clone(), TEXT_FG_COLOR)
+                //         }
+                //     }
+                //     Err(_) => Line::styled(song.name.clone(), TEXT_FG_COLOR),
+                // };
+
                 ListItem::new(line).bg(bg_color)
             })
             .collect();

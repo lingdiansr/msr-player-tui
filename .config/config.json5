@@ -6,21 +6,21 @@
       "<Ctrl-c>": "Quit", // Yet another way to quit
       "<Ctrl-z>": "Suspend", // Suspend the application
       
-      "<down>": "SelectNext",
-      "<up>": "SelectPrevious",
-      "<j>": "SelectNext",
-      "<k>": "SelectPrevious",
-      "<g>": "SelectFirst",
-      "<shift-G>": "SelectLast",
-      "<home>": "SelectFirst",
-      "<end>": "SelectLast",
-      "<left>": "SelectNone",
-      "<h>": "SelectNone",
-      
-      "<enter>": "Play",
-      "<space>": "TogglePlay",
-      "<p>": "Pause",
-      "<s>": "Stop"
+//      "<down>": "SelectNext",
+//      "<up>": "SelectPrevious",
+//      "<j>": "SelectNext",
+//      "<k>": "SelectPrevious",
+//      "<g>": "SelectFirst",
+//      "<shift-G>": "SelectLast",
+//      "<home>": "SelectFirst",
+//      "<end>": "SelectLast",
+//      "<left>": "SelectNone",
+//      "<h>": "SelectNone",
+//
+//      "<enter>": "Play",
+//      "<space>": "TogglePlay",
+//      "<p>": "Pause",
+//      "<s>": "Stop"
     },
   }
 }

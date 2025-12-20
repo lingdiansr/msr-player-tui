@@ -2,6 +2,7 @@
 name = "msr-player-tui"
 version = "0.1.0"
 edition = "2024"
+license = "GPL-3"
 description = "A TUI muisc player for Monster-Siren"
 authors = ["lingdiansr <2077258365@qq.com>"]
 build = "build.rs"

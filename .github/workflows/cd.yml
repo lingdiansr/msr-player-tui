@@ -34,7 +34,7 @@ jobs:
             target: x86_64-unknown-linux-gnu
             architecture: x86_64
             binary-postfix: ""
-            use-cross: false
+            use-cross: true
             binary-name: msr-player-tui
           - os: windows-latest
             os-name: windows
@@ -79,13 +79,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libasound2-dev pkg-config
           
-          if [[ "${{ matrix.target }}" == "aarch64-unknown-linux-gnu" ]]; then
-            sudo dpkg --add-architecture arm64
-            sudo apt-get update
-            sudo apt-get install -y libssl-dev:arm64
-          else
-            sudo apt-get install -y libssl-dev
-          fi
+#          if [[ "${{ matrix.target }}" == "aarch64-unknown-linux-gnu" ]]; then
+#            sudo dpkg --add-architecture arm64
+#            sudo apt-get update
+#            sudo apt-get install -y libssl-dev:arm64
+#          else
+#            sudo apt-get install -y libssl-dev
+#          fi
       - name: Cargo build
         uses: actions-rs/cargo@v1
         with:

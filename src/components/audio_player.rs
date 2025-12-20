@@ -1,10 +1,11 @@
-use crate::action::Action;
+use crate::action::{Action, PlayAction};
 use crate::components::Component;
+use crate::components::home::PlaybackState;
 use easy_msr_api::MSRApiClient;
 use easy_msr_api::dto::AllSongsItem;
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use rodio::{Decoder, OutputStream, OutputStreamBuilder, Sink};
+use rodio::{Decoder, OutputStreamBuilder, Sink};
 use std::io::BufReader;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -23,22 +24,14 @@ pub enum DownloadStatus {
 }
 
 #[derive(Clone, Default)]
-pub struct PlaybackState {
-    stream: Arc<Mutex<Option<OutputStream>>>, // 音频输出流
-    sink: Arc<Mutex<Option<Sink>>>,           // 播放槽
-    pub current_song_id: Arc<Mutex<Option<String>>>, // 当前播放歌曲id
-    pub(crate) is_playing: Arc<Mutex<bool>>,  // 是否正在播放
-}
-
-#[derive(Clone, Default)]
 pub struct AudioPlayer {
     command_tx: Option<UnboundedSender<Action>>,
-    playback_state: PlaybackState, // 播放设备
-    cache_dir: PathBuf,            // 歌曲缓存目录
+    playback_state: Arc<Mutex<PlaybackState>>, // 播放设备
+    cache_dir: PathBuf,                        // 歌曲缓存目录
 }
 
 impl AudioPlayer {
-    pub fn new() -> Self {
+    pub fn new(playback_state: Arc<Mutex<PlaybackState>>) -> Self {
         let cache_dir = crate::config::get_cache_dir().join("song_cache");
         if !cache_dir.exists() {
             let _ = std::fs::create_dir_all(&cache_dir);
@@ -46,7 +39,7 @@ impl AudioPlayer {
 
         Self {
             cache_dir,
-            playback_state: PlaybackState::default(),
+            playback_state,
             ..Self::default()
         }
     }
@@ -182,7 +175,7 @@ impl AudioPlayer {
     }
 
     async fn init_playback(&self) -> color_eyre::Result<()> {
-        let playback = self.playback_state.clone();
+        let playback = self.playback_state.lock().await;
         let mut stream_guard = playback.stream.lock().await;
         let mut sink_guard = playback.sink.lock().await;
 
@@ -199,7 +192,7 @@ impl AudioPlayer {
         Ok(())
     }
 
-    pub async fn play_song(&self, song: &AllSongsItem) -> color_eyre::Result<()> {
+    pub async fn play_song(&self, song: AllSongsItem) -> color_eyre::Result<()> {
         self.stop_playback().await?;
 
         let song_id = &song.id;
@@ -241,16 +234,21 @@ impl AudioPlayer {
         })
         .await??;
 
-        let mut sink_guard = self.playback_state.sink.lock().await;
-        let mut current_id_guard = self.playback_state.current_song_id.lock().await;
-        let mut is_playing_guard = self.playback_state.is_playing.lock().await;
+        let player = self.clone();
+
+        let playback = self.playback_state.lock().await;
+        let mut sink_guard = playback.sink.lock().await;
+        // let mut song = playback.current_song.lock().await.unwrap_or_default();
+        let mut current_song_guard = playback.current_song.lock().await;
+        let mut is_playing_guard = playback.is_playing.lock().await;
 
         if let Some(sink) = sink_guard.as_mut() {
             sink.append(source);
             sink.play();
-            *current_id_guard = Some(song_id.clone());
+            *current_song_guard = Option::from(song.clone());
             *is_playing_guard = true;
             info!("正在播放{} - {:?}", song.name, song.artists);
+            // sink.sleep_until_end();
         } else {
             return Err(color_eyre::eyre::eyre!("播放失败！"));
         }
@@ -267,8 +265,9 @@ impl AudioPlayer {
     }
 
     async fn pause_playback(&self) -> color_eyre::Result<()> {
-        let mut sink_guard = self.playback_state.sink.lock().await;
-        let mut is_playing_guard = self.playback_state.is_playing.lock().await;
+        let playback = self.playback_state.lock().await;
+        let mut sink_guard = playback.sink.lock().await;
+        let mut is_playing_guard = playback.is_playing.lock().await;
 
         if let Some(sink) = sink_guard.as_mut() {
             if *is_playing_guard {
@@ -282,16 +281,18 @@ impl AudioPlayer {
     }
 
     async fn stop_playback(&self) -> color_eyre::Result<()> {
-        let mut sink_guard = self.playback_state.sink.lock().await;
-        let mut current_id_guard = self.playback_state.current_song_id.lock().await;
-        let mut is_playing_guard = self.playback_state.is_playing.lock().await;
+        let playbak = self.playback_state.lock().await;
+        let mut sink_guard = playbak.sink.lock().await;
+        // let mut current_id_guard = playbak.current_song_id.lock().await;
+        let mut song_guard = playbak.current_song.lock().await;
+        let mut is_playing_guard = playbak.is_playing.lock().await;
 
         if let Some(sink) = sink_guard.as_mut() {
             sink.stop();
             sink.clear();
         }
 
-        *current_id_guard = None;
+        *song_guard = None;
         *is_playing_guard = false;
         info!("暂停播放");
 
@@ -299,8 +300,9 @@ impl AudioPlayer {
     }
 
     async fn toggle_playback(&self) -> color_eyre::Result<()> {
-        let mut sink_guard = self.playback_state.sink.lock().await;
-        let mut is_playing_guard = self.playback_state.is_playing.lock().await;
+        let playback = self.playback_state.lock().await;
+        let mut sink_guard = playback.sink.lock().await;
+        let mut is_playing_guard = playback.is_playing.lock().await;
 
         if let Some(sink) = sink_guard.as_mut() {
             if *is_playing_guard {
@@ -317,14 +319,11 @@ impl AudioPlayer {
         Ok(())
     }
 
-    pub fn get_playback_state(&self) -> &PlaybackState {
-        &self.playback_state
-    }
-
     pub async fn close(&self) -> color_eyre::Result<()> {
-        let mut guard = self.playback_state.sink.lock().await;
+        let playback = self.playback_state.lock().await;
+        let mut guard = playback.sink.lock().await;
         *guard = None;
-        let mut stream = self.playback_state.stream.lock().await;
+        let mut stream = playback.stream.lock().await;
         *stream = None;
         Ok(())
     }
@@ -338,24 +337,27 @@ impl Component for AudioPlayer {
 
     fn update(&mut self, action: Action) -> color_eyre::Result<Option<Action>> {
         match action {
-            Action::Pause => {
-                let home = self.clone();
-                tokio::spawn(async move {
-                    let _ = home.pause_playback().await;
-                });
-            }
-            Action::Stop => {
-                let home = self.clone();
-                tokio::spawn(async move {
-                    let _ = home.stop_playback().await;
-                });
-            }
-            Action::TogglePlay => {
-                let home = self.clone();
-                tokio::spawn(async move {
-                    let _ = home.toggle_playback().await;
-                });
-            }
+            Action::PlayAction(act) => match act {
+                PlayAction::Play(Some(song)) => {
+                    let player = self.clone();
+                    tokio::spawn(async move {
+                        let _ = player.play_song(song).await;
+                    });
+                }
+                PlayAction::Stop => {
+                    let home = self.clone();
+                    tokio::spawn(async move {
+                        let _ = home.stop_playback().await;
+                    });
+                }
+                PlayAction::TogglePlay => {
+                    let home = self.clone();
+                    tokio::spawn(async move {
+                        let _ = home.toggle_playback().await;
+                    });
+                }
+                _ => {}
+            },
             Action::Quit => {
                 let player = self.clone();
                 tokio::spawn(async move {

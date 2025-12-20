@@ -1,4 +1,4 @@
-use easy_msr_api::dto::AllSongsData;
+use easy_msr_api::dto::{AllSongsData, AllSongsItem};
 use serde::{Deserialize, Serialize};
 use strum::Display;
 
@@ -14,13 +14,22 @@ pub enum Action {
     Error(String),
     Help,
     SongsDataLoaded(AllSongsData),
+    ListAction(ListAction),
+    PlayAction(PlayAction),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Display, Serialize, Deserialize)]
+pub enum ListAction {
     SelectNext,
     SelectPrevious,
     SelectFirst,
     SelectLast,
     SelectNone,
-    Play,
-    Pause,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Display, Serialize, Deserialize)]
+pub enum PlayAction {
+    Play(Option<AllSongsItem>),
+    // Pause,
     Stop,
     TogglePlay,
 }

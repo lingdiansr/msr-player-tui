@@ -1,33 +1,36 @@
-use crate::action::Action;
+use crate::action::{Action, PlayAction};
 use crate::components::Component;
-use crate::components::audio_player::AudioPlayer;
-use crate::components::song_list::SongList;
+use crate::components::home::PlaybackState;
 use crate::config::Config;
 use crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 use ratatui::Frame;
-use ratatui::layout::{Rect, Size};
+use ratatui::layout::Rect;
 use ratatui::{
     prelude::*,
     style::palette::tailwind::{BLUE, SLATE},
     text::Line,
     widgets::*,
 };
+use std::sync::Arc;
+use tokio::sync::Mutex;
 use tokio::sync::mpsc::UnboundedSender;
-use tracing::info;
+use tracing::debug;
 
 #[derive(Default, Clone)]
 pub struct PlayBar {
     command_tx: Option<UnboundedSender<Action>>,
     config: Config,
-    audio_player: AudioPlayer,
-    song_list: SongList,
+    // audio_player: AudioPlayer,
+    // song_list: SongList,
+    playback_state: Arc<Mutex<PlaybackState>>,
 }
 
 impl PlayBar {
-    pub fn new(audio_player: AudioPlayer, song_list: SongList) -> Self {
+    pub fn new(playback_state: Arc<Mutex<PlaybackState>>) -> Self {
         Self {
-            audio_player,
-            song_list,
+            playback_state,
+            // audio_player,
+            // song_list,
             ..Self::default()
         }
     }
@@ -50,15 +53,19 @@ impl Component for PlayBar {
 
     fn handle_key_event(&mut self, key: KeyEvent) -> color_eyre::Result<Option<Action>> {
         match key.code {
-            KeyCode::Enter => Ok(Some(Action::Play)),
-            KeyCode::Char(' ') => Ok(Some(Action::TogglePlay)),
-            KeyCode::Char('p') => Ok(Some(Action::Pause)),
-            KeyCode::Char('s') => Ok(Some(Action::Stop)),
+            // KeyCode::Enter => Ok(Some(Action::Play)),
+            KeyCode::Char(' ') => {
+                // info!("play_bar");
+                debug!("Go Action:{}", Action::PlayAction(PlayAction::TogglePlay));
+                Ok(Some(Action::PlayAction(PlayAction::TogglePlay)))
+            }
+            // KeyCode::Char('p') => Ok(Some(Action::Pause)),
+            KeyCode::Char('s') => Ok(Some(Action::PlayAction(PlayAction::Stop))),
             _ => Ok(None),
         }
     }
 
-    fn handle_mouse_event(&mut self, mouse: MouseEvent) -> color_eyre::Result<Option<Action>> {
+    fn handle_mouse_event(&mut self, _mouse: MouseEvent) -> color_eyre::Result<Option<Action>> {
         todo!()
     }
 
@@ -66,8 +73,8 @@ impl Component for PlayBar {
         match action {
             _ => {}
         }
-        self.audio_player.update(action.clone())?;
-        self.song_list.update(action)?;
+        // self.audio_player.update(action.clone())?;
+        // self.song_list.update(action)?;
         Ok(None)
     }
 
@@ -77,40 +84,68 @@ impl Component for PlayBar {
         const TEXT_FG_COLOR: Color = SLATE.c200;
 
         let status_text = {
-            let current_id = self
-                .audio_player
-                .get_playback_state()
-                .current_song_id
-                .try_lock()
-                .ok()
-                .and_then(|guard| guard.clone());
+            let (current_song, is_playing) = match self.playback_state.try_lock() {
+                Ok(playback_guard) => {
+                    let current_song = playback_guard
+                        .current_song
+                        .try_lock()
+                        .ok()
+                        .and_then(|guard| guard.clone());
+                    let is_playing = playback_guard
+                        .is_playing
+                        .try_lock()
+                        .ok()
+                        .map(|guard| *guard)
+                        .unwrap_or(false);
+                    (current_song, is_playing)
+                }
+                Err(_) => (None, false),
+            };
 
-            let is_playing = self
-                .audio_player
-                .get_playback_state()
-                .is_playing
-                .try_lock()
-                .ok()
-                .map(|guard| *guard)
-                .unwrap_or(false);
+            // let current_id = self
+            //     .audio_player
+            //     .get_playback_state()
+            //     .current_song_id
+            //     .try_lock()
+            //     .ok()
+            //     .and_then(|guard| guard.clone());
+            // let is_playing = self
+            //     .audio_player
+            //     .get_playback_state()
+            //     .is_playing
+            //     .try_lock()
+            //     .ok()
+            //     .map(|guard| *guard)
+            //     .unwrap_or(false);
 
-            match (current_id, is_playing) {
-                (Some(current_id), is_playing) => {
-                    if let Some(song) = self
-                        .song_list
-                        .get_song_data()
-                        .list
-                        .iter()
-                        .find(|s| s.id == current_id)
-                    {
-                        let play_status = if is_playing { "正在播放" } else { "暂停" };
-                        let artists = song.artists.join(", ");
-                        format!("{}\n{} - {}", play_status, song.name, artists)
-                    } else {
-                        "播放失败".to_string()
-                    }
+            // info!("{:?}", current_song);
+            // info!("{:?}", self.song_list.get_song_data());
+            match (current_song, is_playing) {
+                // 直接从 current_song 读取信息，无需遍历 SongList
+                (Some(song), true) => {
+                    let artists = song.artists.join(", ");
+                    format!("正在播放\n{} - {}", song.name, artists)
+                }
+                (Some(song), false) => {
+                    let artists = song.artists.join(", ");
+                    format!("已暂停\n{} - {}", song.name, artists)
                 }
                 (None, _) => "未播放".to_string(),
+                // (Some(current_song), is_playing) => {
+                //
+                //     if let Some(song) = self.song_list.get_song_data().list.iter().find(|s| {
+                //         info!("{}", s.id);
+                //         info!("{:?}", current_song);
+                //         s.id == current_song
+                //     }) {
+                //         let play_status = if is_playing { "正在播放" } else { "暂停" };
+                //         let artists = song.artists.join(", ");
+                //         format!("{}\n{} - {}", play_status, song.name, artists)
+                //     } else {
+                //         "播放失败".to_string()
+                //     }
+                // }
+                // (None, _) => "未播放".to_string(),
             }
         };
 

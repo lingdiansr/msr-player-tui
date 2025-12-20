@@ -15,13 +15,13 @@ jobs:
     strategy:
       matrix:
         include:
-          - os: macos-latest
-            os-name: macos
-            target: x86_64-apple-darwin
-            architecture: x86_64
-            binary-postfix: ""
-            binary-name: msr-player-tui
-            use-cross: false
+#          - os: macos-latest
+#            os-name: macos
+#            target: x86_64-apple-darwin
+#            architecture: x86_64
+#            binary-postfix: ""
+#            binary-name: msr-player-tui
+#            use-cross: false
 #          - os: macos-latest
 #            os-name: macos
 #            target: aarch64-apple-darwin
